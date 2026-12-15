@@ -11,14 +11,33 @@
   <header class="top">
     <div class="top-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true">↳</span>PackBack</div>
-      <button type="button" id="new-return" class="quiet">New return <span aria-hidden="true">↗</span></button>
+      <nav class="top-actions" aria-label="Return actions">
+        <button type="button" id="open-reports" class="quiet">Reports</button>
+        <button type="button" id="new-return" class="quiet">New return <span aria-hidden="true">↗</span></button>
+      </nav>
     </div>
   </header>
   <main>
     <section class="intro" aria-labelledby="title">
-      <p class="overline">Equipment return <span aria-hidden="true">/</span> <span id="kit-reference"></span></p>
-      <h1 id="title">Check the kit in<span>.</span></h1>
-      <p>Call out what’s back as you pack. PackBack checks the kit and saves the handoff.</p>
+      <div>
+        <p class="overline">Equipment return<span id="kit-reference-group"> <span aria-hidden="true">/</span> <span id="kit-reference"></span></span></p>
+        <h1 id="title">Check the kit in<span>.</span></h1>
+        <p class="intro-copy">Choose a checklist, call out what came back, and download the handoff.</p>
+      </div>
+      <div class="kit-picker">
+        <label for="checklist-select">Active checklist</label>
+        <select id="checklist-select"></select>
+        <div class="kit-picker-actions">
+          <button type="button" id="create-checklist" class="primary">Create checklist</button>
+          <button type="button" id="edit-checklist" class="quiet" disabled>Edit checklist</button>
+        </div>
+        <p id="workspace-notice" class="workspace-notice" role="status" hidden></p>
+      </div>
+    </section>
+    <section class="metrics" aria-label="Return summary">
+      <div class="metric"><span>Items checked</span><strong id="metric-checked">0 / 0</strong></div>
+      <div class="metric"><span>Units returned</span><strong id="metric-quantity">0 / 0</strong></div>
+      <div class="metric"><span>Items to follow up</span><strong id="metric-exceptions">0</strong></div>
     </section>
     <div class="workspace">
       <section class="panel conversation" aria-labelledby="conversation-title">
@@ -70,7 +89,7 @@
             <tbody id="kit-rows"></tbody>
           </table>
         </div>
-        <p class="guidance">Say “add one mixer” to increase a count, “remove one mixer” to decrease it, or “mixer one” to set the total.</p>
+        <p id="command-example" class="guidance"></p>
         <div id="review-actions" class="review-actions" hidden>
           <button type="button" id="save" class="primary">Save return</button>
           <button type="button" id="edit" class="quiet">Keep editing</button>
@@ -78,11 +97,66 @@
         <section id="report" class="report" aria-labelledby="report-title" hidden>
           <h3 id="report-title">Handoff ready</h3>
           <p id="report-detail"></p>
-          <button type="button" id="download" class="primary">Download report <span aria-hidden="true">↓</span></button>
+          <div class="report-actions">
+            <button type="button" id="download" class="primary">Download report <span aria-hidden="true">↓</span></button>
+            <button type="button" id="download-csv" class="quiet">Download CSV</button>
+          </div>
         </section>
       </section>
     </div>
   </main>
+  <dialog id="checklist-dialog" class="dialog" aria-labelledby="builder-title" aria-describedby="builder-description">
+    <form id="checklist-form" class="dialog-form" novalidate>
+      <header class="dialog-header">
+        <div>
+          <h2 id="builder-title">Create checklist</h2>
+          <p id="builder-description">Add what goes out with the kit and how many of each item should come back.</p>
+        </div>
+        <button type="button" class="quiet close-button" id="close-builder" aria-label="Close checklist editor">×</button>
+      </header>
+      <div class="dialog-content">
+        <div class="builder-fields">
+          <label>Checklist name <input id="builder-name" name="name" maxlength="56" required placeholder="e.g. Event AV kit"></label>
+          <label>Reference <span class="field-hint">Optional</span>
+            <input id="builder-reference" name="reference" maxlength="24" placeholder="e.g. AV-02"></label>
+        </div>
+        <div class="builder-section">
+          <h3>Equipment</h3>
+          <p id="builder-total">0 item types · 0 expected units</p>
+        </div>
+        <div id="builder-rows"></div>
+        <button type="button" class="quiet" id="add-checklist-row">+ Add item</button>
+      </div>
+      <footer class="dialog-footer">
+        <p id="builder-error" role="alert" hidden></p>
+        <button type="button" id="cancel-builder" class="quiet">Cancel</button>
+        <button type="submit" class="primary" id="save-checklist">Save and use checklist</button>
+      </footer>
+    </form>
+  </dialog>
+  <template id="builder-row-template">
+    <fieldset class="builder-row">
+      <legend>Item <span data-row-number></span></legend>
+      <div class="builder-row-fields">
+        <label>Item name <input data-field="item-name" maxlength="48" required placeholder="e.g. Tripod"></label>
+        <label>Expected qty <input data-field="item-quantity" type="number" min="1" max="999" step="1" value="1" required></label>
+        <button type="button" class="quiet remove-builder-row">Remove</button>
+      </div>
+      <details class="aliases">
+        <summary>Spoken aliases</summary>
+        <label>Alias or short name <input data-field="item-alias" maxlength="120" placeholder="e.g. stand, camera stand"></label>
+      </details>
+    </fieldset>
+  </template>
+  <dialog id="reports-dialog" class="dialog reports-dialog" aria-labelledby="reports-title">
+    <div class="dialog-form">
+      <header class="dialog-header">
+        <div><h2 id="reports-title">Saved reports</h2><p>The latest ten returns saved in this browser.</p></div>
+        <button type="button" class="quiet close-button" id="close-reports" aria-label="Close saved reports">×</button>
+      </header>
+      <div id="report-list" class="dialog-content"></div>
+    </div>
+  </dialog>
   <script type="module" src="app.mjs"></script>
 </body>
 </html>

@@ -1,3 +1,5 @@
+import { normalizeWords, speechExample } from "./checklists.mjs";
+
 const numbers = { zero: 0, no: 0, none: 0, a: 1, an: 1, one: 1, single: 1, two: 2, both: 2,
   three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 const quantity = `(?:\\d{1,3}|${Object.keys(numbers).join("|")})`;
@@ -26,12 +28,24 @@ export function rowStatus(row, item) {
 }
 
 export function greeting(kit) {
-  return `Ready to check in the ${kit.name}. Tell me what you have, one item or several at once. You can start with “both microphones and one mixer.”`;
+  return `Ready to check in ${kit.name}. Tell me what came back. You can start with “set ${speechExample(kit)} to ${kit.items[0].expected}”.`;
+}
+
+function itemMatches(kit, text) {
+  const matches = kit.items.flatMap(item => Array.from(text.matchAll(
+    new RegExp(`(?<![\\p{L}\\p{N}])(?:${item.aliases})(?![\\p{L}\\p{N}])`, "gu"),
+  ), match => ({ item, match }))).sort((a, b) => a.match.index - b.match.index || b.match[0].length - a.match[0].length);
+  let end = 0;
+  return matches.filter(({ match }) => {
+    if (match.index < end) return false;
+    end = match.index + match[0].length;
+    return true;
+  });
 }
 
 export function advance(kit, state, input, persist) {
   const original = input.trim();
-  const text = original.toLowerCase().replace(/[’‘]/g, "'")
+  const text = normalizeWords(original)
     .replace(/\bx[ .]+l[ .]+r\b/g, "xlr").replace(/\bh[ .]+d[ .]+m[ .]+i\b/g, "hdmi")
     .replace(/\b(?:to|too)\s+(?=(?:xlr(?: cables?)?|microphones|mics)\b)/g, "two ")
     .replace(/^another\s+/, "add one ");
@@ -64,7 +78,7 @@ export function advance(kit, state, input, persist) {
   if (state.phase === "review" && yes.test(text)) {
     const timestamp = new Date();
     const report = { version: 1, id: `PB-${timestamp.getTime().toString(36).toUpperCase()}`,
-      kit: kit.name, reference: kit.reference, savedAt: timestamp.toISOString(),
+      kit: kit.name, checklistId: kit.id, reference: kit.reference, savedAt: timestamp.toISOString(),
       items: kit.items.map((item, index) => ({ item: item.name, expected: item.expected,
         returned: state.rows[index].count, status: rowStatus(state.rows[index], item),
         damage: state.rows[index].note })) };
@@ -97,10 +111,15 @@ export function advance(kit, state, input, persist) {
   }
   const updates = new Set();
   const clarification = new Set();
-  for (const sentence of text.split(/[;.!?]+/)) {
+  // Protect conjunctions that belong to a user's equipment name.
+  const protectedText = itemMatches(kit, text).reduceRight((line, { match }) => {
+    const label = match[0].replace(/\b(and|but|then)\b/g, value => `\uE000${value}\uE001`);
+    return line.slice(0, match.index) + label + line.slice(match.index + match[0].length);
+  }, text);
+  for (const sentence of protectedText.split(/[;.!?]+/)) {
     let mode = "count";
     for (const part of sentence.split(/\s+and\s+|,|\s+(?:but|then)\s+/)) {
-      let wording = part.trim().replace(/^(?:(?:actually|please|can you)\s+)+/, "");
+      let wording = part.replace(/[\uE000\uE001]/g, "").trim().replace(/^(?:(?:actually|please|can you)\s+)+/, "");
       if (!wording) continue;
       // An explicit new command takes precedence over the previous clause.
       const command = wording.match(commandPattern);
@@ -113,8 +132,7 @@ export function advance(kit, state, input, persist) {
         clarification.add("I couldn’t tell what to remove. Try “remove one mixer” or give the new total.");
         continue;
       }
-      const names = kit.items.flatMap(item => Array.from(wording.matchAll(new RegExp(`\\b(?:${item.aliases})\\b`, "gi")),
-        match => ({ item, match }))).sort((a, b) => a.match.index - b.match.index);
+      const names = itemMatches(kit, wording);
       for (let index = 0; index < names.length; index += 1) {
         const { item, match } = names[index];
         const previous = names[index - 1]?.match;
@@ -173,7 +191,7 @@ export function advance(kit, state, input, persist) {
   if (!updates.size && !clarification.size) {
     return state.phase === "review"
       ? "Say “save” to confirm this return, or tell me which item to change."
-      : `I couldn’t match that to a count or condition. Try ${active ? `“${active.expected} ${active.name}”` : "“two microphones and one mixer”"}.`;
+      : `I couldn’t match that to a count or condition. Try “${active?.expected ?? kit.items[0].expected} ${active?.spoken ?? active?.singular ?? speechExample(kit)}”.`;
   }
   if (state.rows.some((row, index) => row.count !== beforeTurn[index].count
     || row.note !== beforeTurn[index].note || row.confirmed !== beforeTurn[index].confirmed)) {

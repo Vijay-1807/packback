@@ -1,4 +1,5 @@
 export const kit = {
+  id: "sample-av",
   name: "Event AV kit",
   reference: "AV-01",
   items: [

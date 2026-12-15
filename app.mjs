@@ -1,9 +1,13 @@
-import { kit } from "./kit.mjs";
+import { kit as sampleKit } from "./kit.mjs";
 import { advance, greeting, initialState, rowStatus } from "./agent.mjs";
 import { startLocalRecording } from "./local-voice.mjs";
+import { createChecklist, reportCsv, reportText, speechExample } from "./checklists.mjs";
+import { bindChecklistEditor } from "./checklist-editor.mjs";
 
 const byId = id => document.getElementById(id);
-const storageKey = "packback.latest-return.v1";
+const workspaceKey = "packback.workspace.v1";
+const historyKey = "packback.report-history.v1";
+const select = byId("checklist-select");
 const recognitionType = window.SpeechRecognition || window.webkitSpeechRecognition;
 const speechLanguage = "en-IN";
 const offlineOptions = { langs: [speechLanguage], processLocally: true };
@@ -12,6 +16,21 @@ const mic = byId("mic");
 const input = byId("text-input");
 const offline = byId("offline");
 const windowsVoice = byId("windows-voice");
+const workspace = readStorage(workspaceKey);
+let checklists = [sampleKit];
+for (const stored of Array.isArray(workspace?.checklists) ? workspace.checklists : []) {
+  try {
+    if (typeof stored.id === "string" && !checklists.some(item => item.id === stored.id)) checklists.push(createChecklist(stored));
+  } catch {
+    // One damaged checklist should not prevent the others from opening.
+  }
+}
+let kit = checklists.find(item => item.id === workspace?.activeId) ?? sampleKit;
+const previousReports = readStorage(historyKey);
+const legacyReport = readStorage("packback.latest-return.v1");
+let reports = (Array.isArray(previousReports) ? previousReports : [legacyReport]).filter(
+  report => report?.version === 1 && typeof report.id === "string" && Array.isArray(report.items),
+).slice(0, 10);
 let state = initialState(kit);
 let recognition = null;
 let speaking = null;
@@ -20,6 +39,31 @@ let offlineReady = false;
 let useWindowsVoice = false;
 let busy = false;
 let followTranscript = true;
+
+function readStorage(key) {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+}
+
+function updateWorkspaceMessage(message = "") {
+  const notice = byId("workspace-notice");
+  notice.textContent = message;
+  notice.hidden = !message;
+}
+
+function renderChecklistPicker() {
+  select.replaceChildren();
+  for (const checklist of checklists) {
+    select.add(new Option(checklist.id === sampleKit.id ? "Event AV kit · Sample" : checklist.name, checklist.id));
+  }
+  select.value = kit.id;
+  byId("edit-checklist").disabled = kit.id === sampleKit.id;
+  byId("kit-name").textContent = kit.name;
+  byId("kit-reference-group").hidden = !kit.reference;
+  byId("kit-reference").textContent = kit.reference;
+  const example = speechExample(kit);
+  byId("command-example").textContent = `Say “add one ${example}” to increase a count, “remove one ${example}” to decrease it, or “set ${example} to one” to enter a total.`;
+}
 
 function scrollToLatest() {
   transcript.scrollTop = transcript.scrollHeight;
@@ -97,10 +141,16 @@ function render() {
   const rowList = byId("kit-rows");
   rowList.replaceChildren();
   let complete = 0;
+  let returned = 0;
+  let expected = 0;
+  let exceptions = 0;
   kit.items.forEach((item, index) => {
     const record = state.rows[index];
     const status = rowStatus(record, item);
     if (record.count !== null && (record.count === item.expected || record.confirmed)) complete += 1;
+    returned += record.count ?? 0;
+    expected += item.expected;
+    if (record.note || (record.count !== null && record.count !== item.expected)) exceptions += 1;
     const row = document.createElement("tr");
     row.dataset.status = status.toLowerCase().replace(" ", "-");
     if (state.phase === "count" && !state.bulkPending && (state.active ?? kit.items[0].id) === item.id) {
@@ -126,6 +176,9 @@ function render() {
     rowList.append(row);
   });
   byId("progress-label").textContent = `${complete} of ${kit.items.length} item types checked`;
+  byId("metric-checked").textContent = `${complete} / ${kit.items.length}`;
+  byId("metric-quantity").textContent = `${returned} / ${expected}`;
+  byId("metric-exceptions").textContent = exceptions;
   byId("progress").max = kit.items.length;
   byId("progress").value = complete;
   byId("step").dataset.phase = state.phase;
@@ -175,7 +228,7 @@ function renderNext() {
   byId("next-detail").textContent = row.count === null ? `Expected ${item.expected}. Count what came back.`
     : `${row.count} returned out of ${item.expected}. Confirm or correct the count.`;
   first.textContent = `Set to ${item.expected}`;
-  first.dataset.reply = `Set ${item.name} to ${item.expected}`;
+  first.dataset.reply = `Set ${item.spoken ?? item.name} to ${item.expected}`;
   if (row.count > item.expected) {
     second.textContent = "Keep extra";
     second.dataset.reply = "Keep extra";
@@ -184,12 +237,16 @@ function renderNext() {
     second.dataset.reply = "The rest is missing";
   } else {
     second.textContent = "Mark missing";
-    second.dataset.reply = `Set ${item.name} to zero`;
+    second.dataset.reply = `Set ${item.spoken ?? item.name} to zero`;
   }
 }
 
 function turn(content, aloud = false) {
-  const reply = advance(kit, state, content, report => localStorage.setItem(storageKey, JSON.stringify(report)));
+  const reply = advance(kit, state, content, report => {
+    const nextHistory = [report, ...reports].slice(0, 10);
+    localStorage.setItem(historyKey, JSON.stringify(nextHistory));
+    reports = nextHistory;
+  });
   appendTurn("user", content);
   appendTurn("agent", reply);
   render();
@@ -338,39 +395,127 @@ byId("edit").addEventListener("click", () => {
   input.focus();
 });
 
-byId("download").addEventListener("click", () => {
-  const report = state.report;
+function downloadReport(report, format) {
   if (!report) return;
-  const summary = [
-    `PackBack equipment return ${report.id}`,
-    `${report.kit} (${report.reference})`,
-    `Saved ${report.savedAt}`, "", "Items (returned / expected)", "",
-    ...report.items.map(item => `- ${item.item}: ${item.returned} / ${item.expected} · ${item.status}${item.damage ? ` · Condition: ${item.damage}` : ""}`),
-    "",
-  ].join("\n");
-  const url = URL.createObjectURL(new Blob([summary], { type: "text/plain;charset=utf-8" }));
+  const csv = format === "csv";
+  const content = csv ? "\uFEFF" + reportCsv(report) : reportText(report);
+  const url = URL.createObjectURL(new Blob([content], { type: csv ? "text/csv;charset=utf-8" : "text/plain;charset=utf-8" }));
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${report.id}.txt`;
+  anchor.download = `${report.id}.${format}`;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-});
+}
 
-byId("new-return").addEventListener("click", () => {
-  if (state.phase !== "saved" && (state.rows.some(row => row.count !== null || row.note))
-    && !window.confirm("Start a new return and clear this draft?")) return;
+byId("download").addEventListener("click", () => downloadReport(state.report, "txt"));
+byId("download-csv").addEventListener("click", () => downloadReport(state.report, "csv"));
+
+function confirmDraft(message) {
+  return state.phase === "saved" || !state.rows.some(row => row.count !== null || row.note) || window.confirm(message);
+}
+
+function stopConversation() {
   stopListening();
   stopSpeech();
+  syncSpeechControls(recognitionType || useWindowsVoice ? "Ready to talk" : "Text mode");
+}
+
+function startReturn() {
+  stopConversation();
   state = initialState(kit);
   transcript.replaceChildren();
   appendTurn("agent", greeting(kit));
+  renderChecklistPicker();
   render();
-  syncSpeechControls(recognitionType ? "Ready to talk" : "Text mode");
-  (recognitionType ? mic : input).focus();
+}
+
+byId("new-return").addEventListener("click", () => {
+  if (!confirmDraft("Start a new return and clear this draft?")) return;
+  updateWorkspaceMessage();
+  startReturn();
+  (recognitionType || useWindowsVoice ? mic : input).focus();
 });
 
-byId("kit-name").textContent = kit.name;
-byId("kit-reference").textContent = kit.reference;
+function openChecklist(checklist, library) {
+  localStorage.setItem(workspaceKey, JSON.stringify({
+    activeId: checklist.id,
+    checklists: library.filter(entry => entry.id !== sampleKit.id),
+  }));
+  kit = checklist;
+  checklists = library;
+  startReturn();
+}
+
+select.addEventListener("change", () => {
+  const selected = checklists.find(entry => entry.id === select.value);
+  if (!selected || !confirmDraft("Switch checklists and clear this unfinished return?")) {
+    select.value = kit.id;
+    return;
+  }
+  updateWorkspaceMessage();
+  try { openChecklist(selected, checklists); }
+  catch {
+    select.value = kit.id;
+    updateWorkspaceMessage("PackBack couldn’t save the active checklist to browser storage. Try again.");
+  }
+});
+
+const showEditor = bindChecklistEditor(checklist => {
+  if (!confirmDraft("Use this checklist and clear the unfinished return?")) return false;
+  const library = checklists.some(entry => entry.id === checklist.id)
+    ? checklists.map(entry => entry.id === checklist.id ? checklist : entry) : [...checklists, checklist];
+  openChecklist(checklist, library);
+  updateWorkspaceMessage(`${checklist.name} saved and ready for check-in.`);
+  return true;
+});
+byId("create-checklist").addEventListener("click", () => {
+  stopConversation();
+  showEditor();
+});
+byId("edit-checklist").addEventListener("click", () => {
+  stopConversation();
+  showEditor(kit);
+});
+
+const reportsDialog = byId("reports-dialog");
+byId("open-reports").addEventListener("click", () => {
+  stopConversation();
+  const list = byId("report-list");
+  list.replaceChildren();
+  if (!reports.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-reports";
+    empty.textContent = "No saved returns yet. Finish a check-in to download its handoff here.";
+    list.append(empty);
+  }
+  for (const report of reports) {
+    const entry = document.createElement("section");
+    entry.className = "history-entry";
+    const title = document.createElement("h3");
+    title.textContent = report.kit;
+    const detail = document.createElement("p");
+    const followUps = report.items.filter(item => item.status !== "Returned" || item.damage).length;
+    detail.textContent = `${new Date(report.savedAt).toLocaleString()} · ${followUps} to follow up · ${report.id}`;
+    const copy = document.createElement("div");
+    copy.append(title, detail);
+    const actions = document.createElement("div");
+    actions.className = "report-actions";
+    for (const format of ["txt", "csv"]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quiet";
+      button.textContent = format.toUpperCase();
+      button.setAttribute("aria-label", `Download ${report.kit} ${report.id} as ${format.toUpperCase()}`);
+      button.addEventListener("click", () => downloadReport(report, format));
+      actions.append(button);
+    }
+    entry.append(copy, actions);
+    list.append(entry);
+  }
+  reportsDialog.showModal();
+});
+byId("close-reports").addEventListener("click", () => reportsDialog.close());
+
 input.placeholder = recognitionType ? "Or type a reply" : "Type a reply";
 if (!recognitionType) {
   byId("voice-help-text").textContent = "Voice input is unavailable here. Open in Google Chrome or type a reply.";
@@ -435,20 +580,17 @@ windowsVoice.addEventListener("click", () => {
 });
 checkWindowsVoice();
 
-try {
-  const report = JSON.parse(localStorage.getItem(storageKey));
-  if (report?.version === 1 && report.reference === kit.reference
-    && report.items?.length === kit.items.length
-    && kit.items.every((item, index) => report.items[index].item === item.name
-      && report.items[index].expected === item.expected)) {
-    state.phase = "saved";
-    state.report = report;
-    state.rows = report.items.map((item, index) => ({
-      id: kit.items[index].id, count: item.returned, note: item.damage, confirmed: true,
-    }));
-  }
-} catch {
-  // A blocked browser store or damaged old report should not prevent a new check-in.
+const latest = reports[0];
+if (latest && (latest.checklistId === kit.id || (!latest.checklistId && kit.id === sampleKit.id))
+  && latest.reference === kit.reference && latest.items.length === kit.items.length
+  && kit.items.every((item, index) => latest.items[index].item === item.name
+    && latest.items[index].expected === item.expected)) {
+  state.phase = "saved";
+  state.report = latest;
+  state.rows = latest.items.map((item, index) => ({
+    id: kit.items[index].id, count: item.returned, note: item.damage, confirmed: true,
+  }));
 }
+renderChecklistPicker();
 appendTurn("agent", state.report ? "Your latest saved return is ready to download. Choose New return to check in another kit." : greeting(kit));
 render();

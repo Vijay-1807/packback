@@ -10,6 +10,8 @@ const files = new Map([
   ["/app.mjs", ["app.mjs", "text/javascript"]],
   ["/agent.mjs", ["agent.mjs", "text/javascript"]],
   ["/kit.mjs", ["kit.mjs", "text/javascript"]],
+  ["/checklists.mjs", ["checklists.mjs", "text/javascript"]],
+  ["/checklist-editor.mjs", ["checklist-editor.mjs", "text/javascript"]],
   ["/local-voice.mjs", ["local-voice.mjs", "text/javascript"]],
 ]);
 const port = Number(process.env.PACKBACK_PORT || 4173);

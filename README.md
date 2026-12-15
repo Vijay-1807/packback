@@ -1,6 +1,6 @@
 # PackBack
 
-PackBack is an Option 1 voice agent for student volunteers returning borrowed equipment after an event. A volunteer can name items as they pack, correct a miscount, and hand over a report with shortages and damaged gear.
+PackBack is an Option 1 voice agent for student volunteers returning borrowed equipment after an event. A volunteer can create a checklist that matches their kit, name items as they pack, correct a miscount, and hand over a report with shortages and damaged gear.
 
 [Open the Vercel demo](https://packback-ruddy.vercel.app)
 
@@ -19,6 +19,8 @@ The Vercel build runs `npm run build` and publishes the browser files in `dist/`
 
 ## Try the return workflow
 
+To use your own equipment, select **Create checklist**. Name the checklist and add each item with its expected quantity. Add an optional spoken alias if the team uses a nickname or the browser mishears an item. **Save and use checklist** starts a return for that kit. You can reopen or edit saved checklists from the active-checklist selector. The sample AV checklist is ready for a quick trial.
+
 Use this example for a smoke check. For the submission, ask a student volunteer to use their own words while handling a kit.
 
 1. Say “Both mics are back, the mixer is in the case, and I found one XLR.”
@@ -29,17 +31,17 @@ Use this example for a smoke check. For the submission, ask a student volunteer 
 
 Say “add one mixer” to increase a count, “remove one mixer” to subtract one, or “mixer one” to set the total. You can mix commands in a single turn, for example “remove one mixer and add one power adapter.” Say “undo” to reverse the last change. “Add all” prompts you to confirm the entire kit is physically back before changing any counts. The report still requires a separate confirmation.
 
-Use **New return** for another check-in. The latest saved report is stored in this browser and restored on reload. Download reports you need to keep before replacing them with a new saved return. Drafts and transcripts live only in the open page.
+Use **New return** to reuse the active checklist. After confirming a return, download a text handoff or a CSV for a spreadsheet. **Reports** keeps the latest ten saved returns in this browser, even when you switch or edit a checklist. Checklists and reports belong to the current browser and site. Draft counts and transcripts live only in the open page.
 
 ## How it works
 
-- [kit.mjs](kit.mjs) defines the expected inventory, counts, and spoken aliases. To adapt it to a test kit, update this file and change the kit reference.
+- [kit.mjs](kit.mjs) defines the sample inventory. [checklists.mjs](checklists.mjs) validates custom checklists, builds spoken aliases, and formats reports.
 - [agent.mjs](agent.mjs) contains the dialogue prompts and the rules that extract quantities and damage, request clarification, summarize exceptions, and require explicit confirmation before saving.
 - [app.mjs](app.mjs) handles speech, transcript, live checklist, browser storage, and the downloadable report.
 
 The dialogue uses rules and browser speech services. There is no LLM prompt or model credential. It works best with concrete item names and quantities. PackBack shows what it heard and asks again when it cannot match a count. Check the review before saving, especially in a noisy room or when several items have similar names.
 
-Run `npm test` for the dialogue regression checks. To run the browser checks, run `npm ci`, start the local server, and run `npm run test:browser` with Google Chrome installed. They cover speech callbacks and microphone denial, count corrections, quick actions, report saving and download, six viewport widths, and reduced motion. Set `PACKBACK_TEST_URL` to run the same checks against a deployment.
+Run `npm test` for dialogue, checklist validation, and report formatting checks. To run the browser suite, run `npm ci`, start the local server, and run `npm run test:browser` with Google Chrome installed. It covers sample and custom check-ins, checklist editing and switching, report downloads and history, six viewport widths, and reduced motion. Set `PACKBACK_TEST_URL` to run the same checks against a deployment.
 
 ## Comsync note
 
@@ -49,7 +51,7 @@ Run `npm test` for the dialogue regression checks. To run the browser checks, ru
 
 **Tester feedback.** Pending a real volunteer trial. Replace this line with what the volunteer said or did, and record a concrete phrase or step that slowed them down.
 
-**One more week.** Let clubs load their actual packing lists and measure how often volunteers have to repeat quantities in a noisy room.
+**One more week.** Measure how often volunteers repeat item names or quantities in a noisy room, then use those results to improve the spoken aliases and clarification prompts.
 
 **Tools used.** Codex, Firecrawl for workflow research, and browser speech recognition and synthesis. Plain HTML, CSS, JavaScript, and Node’s built-in HTTP server.
 
