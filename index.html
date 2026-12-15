@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#eeeee6">
+  <title>PackBack — Equipment returns</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">↳</span>PackBack</div>
+      <button type="button" id="new-return" class="quiet">New return <span aria-hidden="true">↗</span></button>
+    </div>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <p class="overline">Equipment return <span aria-hidden="true">/</span> <span id="kit-reference"></span></p>
+      <h1 id="title">Check the kit in<span>.</span></h1>
+      <p>Call out what’s back as you pack. PackBack checks the kit and saves the handoff.</p>
+    </section>
+    <div class="workspace">
+      <section class="panel conversation" aria-labelledby="conversation-title">
+        <header class="panel-header">
+          <div><h2 id="conversation-title">Voice check-in</h2><p id="voice-status" role="status">Ready to talk</p></div>
+          <button type="button" id="mute" class="quiet" aria-pressed="false">Mute replies</button>
+        </header>
+        <div id="transcript" class="transcript" role="log" tabindex="0" aria-label="Conversation transcript"></div>
+        <div id="controls" class="controls">
+          <button type="button" id="mic" class="primary mic-button" aria-pressed="false">
+            <span class="mic-icon" aria-hidden="true">●</span><span id="mic-label">Talk to PackBack</span>
+          </button>
+          <form id="text-form">
+            <label class="sr-only" for="text-input">Type a reply</label>
+            <input id="text-input" placeholder="Or type a reply" maxlength="300" autocomplete="off" required>
+            <button type="submit" class="quiet">Send</button>
+          </form>
+        </div>
+        <div id="voice-help" class="help">
+          <span id="voice-help-text">Use Chrome and allow the microphone. Your browser may process audio online.</span>
+          <button id="offline" type="button" class="quiet" hidden>Enable offline recognition</button>
+          <button id="windows-voice" type="button" class="quiet" aria-pressed="false" hidden>Use Windows speech</button>
+        </div>
+      </section>
+      <section class="panel checklist" aria-labelledby="kit-name">
+        <header class="panel-header">
+          <div><h2 id="kit-name"></h2><p id="progress-label"></p></div>
+          <span id="step" class="pill">Checking</span>
+        </header>
+        <progress id="progress" aria-label="Item types checked"></progress>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Item</th><th scope="col">Count</th><th scope="col">Status</th></tr></thead>
+            <tbody id="kit-rows"></tbody>
+          </table>
+        </div>
+        <div id="guidance" class="guidance">Counts show returned / expected. Say “mixer zero” to set a total or “remove one mixer” to subtract one.</div>
+        <div id="review-actions" class="review-actions" hidden>
+          <button type="button" id="save" class="primary">Save return</button>
+          <button type="button" id="edit" class="quiet">Keep editing</button>
+        </div>
+        <section id="report" class="report" aria-labelledby="report-title" hidden>
+          <h3 id="report-title">Handoff ready</h3>
+          <p id="report-detail"></p>
+          <button type="button" id="download" class="primary">Download report <span aria-hidden="true">↓</span></button>
+        </section>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>
