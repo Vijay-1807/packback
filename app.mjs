@@ -19,6 +19,18 @@ let muted = !("speechSynthesis" in window);
 let offlineReady = false;
 let useWindowsVoice = false;
 let busy = false;
+let followTranscript = true;
+
+function scrollToLatest() {
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+transcript.addEventListener("scroll", () => {
+  followTranscript = transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop < 12;
+});
+new ResizeObserver(() => {
+  if (followTranscript) scrollToLatest();
+}).observe(transcript);
 
 function appendTurn(role, content) {
   const turn = document.createElement("div");
@@ -27,13 +39,17 @@ function appendTurn(role, content) {
   label.textContent = role === "user" ? "You" : "PackBack";
   turn.append(label, document.createTextNode(content));
   transcript.append(turn);
-  transcript.scrollTop = transcript.scrollHeight;
+  followTranscript = true;
+  scrollToLatest();
 }
 
 function syncSpeechControls(status) {
   byId("voice-status").textContent = status;
+  byId("conversation-title").closest(".conversation").dataset.voice = speaking ? "speaking"
+    : busy ? "working" : recognition ? "listening" : "ready";
   mic.disabled = (!recognitionType && !useWindowsVoice) || Boolean(speaking) || busy;
   mic.setAttribute("aria-pressed", String(Boolean(recognition)));
+  mic.setAttribute("aria-busy", String(busy));
   byId("mic-label").textContent = busy ? "Working on your reply" : recognition ? "Finish listening" : "Talk to PackBack";
   byId("mute").textContent = muted ? "Unmute replies" : "Mute replies";
   byId("mute").setAttribute("aria-pressed", String(muted));
@@ -86,6 +102,10 @@ function render() {
     const status = rowStatus(record, item);
     if (record.count !== null && (record.count === item.expected || record.confirmed)) complete += 1;
     const row = document.createElement("tr");
+    row.dataset.status = status.toLowerCase().replace(" ", "-");
+    if (state.phase === "count" && !state.bulkPending && (state.active ?? kit.items[0].id) === item.id) {
+      row.dataset.active = "true";
+    }
     const name = document.createElement("th");
     name.scope = "row";
     name.textContent = item.name;
@@ -98,22 +118,73 @@ function render() {
     const count = document.createElement("td");
     count.textContent = `${record.count ?? "—"} / ${item.expected}`;
     const label = document.createElement("td");
-    label.textContent = status;
-    label.className = status === "Returned" ? "returned" : status === "Pending" ? "" : "exception";
+    const statusTag = document.createElement("span");
+    statusTag.textContent = status;
+    statusTag.className = "item-status";
+    label.append(statusTag);
     row.append(name, count, label);
     rowList.append(row);
   });
   byId("progress-label").textContent = `${complete} of ${kit.items.length} item types checked`;
   byId("progress").max = kit.items.length;
   byId("progress").value = complete;
-  byId("step").textContent = { count: "Checking", review: "Ready to save", saved: "Saved" }[state.phase];
+  byId("step").dataset.phase = state.phase;
+  byId("step").textContent = state.bulkPending ? "Confirm kit" : { count: "Checking", review: "Ready to save", saved: "Saved" }[state.phase];
+  byId("undo").disabled = !state.previousRows && !state.bulkPending;
+  byId("undo").textContent = state.bulkPending ? "Cancel kit update" : "Undo last change";
+  byId("check-all").disabled = state.bulkPending;
   byId("review-actions").hidden = state.phase !== "review";
   byId("report").hidden = state.phase !== "saved";
   byId("controls").hidden = state.phase === "saved";
   byId("voice-help").hidden = state.phase === "saved";
+  renderNext();
   if (state.report) {
     const exceptions = state.report.items.filter(item => item.status !== "Returned" || item.damage).length;
     byId("report-detail").textContent = `${state.report.id} · ${exceptions} item ${exceptions === 1 ? "type needs" : "types need"} follow-up · Saved in this browser`;
+  }
+}
+
+function renderNext() {
+  const card = byId("next-item");
+  card.hidden = state.phase !== "count";
+  if (card.hidden) return;
+  const first = byId("next-primary");
+  const second = byId("next-secondary");
+  second.hidden = false;
+  if (state.bulkPending) {
+    byId("next-title").textContent = "Is the whole kit back?";
+    byId("next-detail").textContent = "Confirm the physical count before setting every item to its expected quantity.";
+    first.textContent = "Yes, all returned";
+    first.dataset.reply = "Yes";
+    second.textContent = "Cancel";
+    second.dataset.reply = "No";
+    return;
+  }
+  if (!state.active && state.rows.every((row, index) =>
+    row.count !== null && (row.count === kit.items[index].expected || row.confirmed))) {
+    byId("next-title").textContent = "Review your changes";
+    byId("next-detail").textContent = "Use voice or text to correct a count, then review the handoff again.";
+    first.textContent = "Review return";
+    first.dataset.reply = "Finish";
+    second.hidden = true;
+    return;
+  }
+  const item = kit.items.find(entry => entry.id === state.active) ?? kit.items[0];
+  const row = state.rows.find(entry => entry.id === item.id);
+  byId("next-title").textContent = `Next: ${item.name}`;
+  byId("next-detail").textContent = row.count === null ? `Expected ${item.expected}. Count what came back.`
+    : `${row.count} returned out of ${item.expected}. Confirm or correct the count.`;
+  first.textContent = `Set to ${item.expected}`;
+  first.dataset.reply = `Set ${item.name} to ${item.expected}`;
+  if (row.count > item.expected) {
+    second.textContent = "Keep extra";
+    second.dataset.reply = "Keep extra";
+  } else if (row.count !== null && row.count < item.expected && !row.confirmed) {
+    second.textContent = "Confirm shortage";
+    second.dataset.reply = "The rest is missing";
+  } else {
+    second.textContent = "Mark missing";
+    second.dataset.reply = `Set ${item.name} to zero`;
   }
 }
 
@@ -123,6 +194,13 @@ function turn(content, aloud = false) {
   appendTurn("agent", reply);
   render();
   if (aloud) say(reply);
+}
+
+function sendCommand(content) {
+  stopListening();
+  stopSpeech();
+  syncSpeechControls(recognitionType || useWindowsVoice ? "Ready for your reply" : "Text mode");
+  turn(content);
 }
 
 function stopListening() {
@@ -205,6 +283,7 @@ mic.addEventListener("click", () => {
   listener.onerror = event => {
     if (recognition !== listener) return;
     error = errors[event.error] ?? "Speech recognition stopped. Tap to retry or type below.";
+    if (event.error !== "no-speech" && event.error !== "aborted") byId("voice-help").open = true;
     syncSpeechControls(error);
   };
   listener.onend = () => {
@@ -227,11 +306,13 @@ byId("text-form").addEventListener("submit", event => {
   const content = input.value.trim();
   if (!content) return;
   input.value = "";
-  stopListening();
-  stopSpeech();
-  syncSpeechControls(recognitionType ? "Ready for your reply" : "Text mode");
-  turn(content);
+  sendCommand(content);
 });
+
+byId("undo").addEventListener("click", () => sendCommand(state.bulkPending ? "No" : "Undo last change"));
+byId("check-all").addEventListener("click", () => sendCommand("Mark all returned"));
+byId("next-primary").addEventListener("click", event => sendCommand(event.currentTarget.dataset.reply));
+byId("next-secondary").addEventListener("click", event => sendCommand(event.currentTarget.dataset.reply));
 
 byId("mute").addEventListener("click", () => {
   muted = !muted;
@@ -291,7 +372,10 @@ byId("new-return").addEventListener("click", () => {
 byId("kit-name").textContent = kit.name;
 byId("kit-reference").textContent = kit.reference;
 input.placeholder = recognitionType ? "Or type a reply" : "Type a reply";
-if (!recognitionType) byId("voice-help-text").textContent = "Voice input is unavailable here. Open in Google Chrome or type a reply.";
+if (!recognitionType) {
+  byId("voice-help-text").textContent = "Voice input is unavailable here. Open in Google Chrome or type a reply.";
+  byId("voice-help").open = true;
+}
 syncSpeechControls(recognitionType ? "Ready to talk" : "Text mode");
 
 function enableLocalVoice() {

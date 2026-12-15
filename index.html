@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#eeeee6">
+  <meta name="theme-color" content="#edf0e8">
   <title>PackBack — Equipment returns</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -23,25 +23,30 @@
     <div class="workspace">
       <section class="panel conversation" aria-labelledby="conversation-title">
         <header class="panel-header">
-          <div><h2 id="conversation-title">Voice check-in</h2><p id="voice-status" role="status">Ready to talk</p></div>
+          <div><h2 id="conversation-title">Voice check-in</h2><p class="voice-state"><span class="state-light" aria-hidden="true"></span><span id="voice-status" role="status">Ready to talk</span></p></div>
           <button type="button" id="mute" class="quiet" aria-pressed="false">Mute replies</button>
         </header>
         <div id="transcript" class="transcript" role="log" tabindex="0" aria-label="Conversation transcript"></div>
         <div id="controls" class="controls">
           <button type="button" id="mic" class="primary mic-button" aria-pressed="false">
-            <span class="mic-icon" aria-hidden="true">●</span><span id="mic-label">Talk to PackBack</span>
+            <span class="mic-icon" aria-hidden="true"><i></i><i></i><i></i></span><span id="mic-label">Talk to PackBack</span>
           </button>
           <form id="text-form">
             <label class="sr-only" for="text-input">Type a reply</label>
             <input id="text-input" placeholder="Or type a reply" maxlength="300" autocomplete="off" required>
             <button type="submit" class="quiet">Send</button>
           </form>
+          <div class="command-row">
+            <button type="button" id="undo" class="quiet" disabled>Undo last change</button>
+            <button type="button" id="check-all" class="quiet">Mark whole kit returned</button>
+          </div>
         </div>
-        <div id="voice-help" class="help">
+        <details id="voice-help" class="help">
+          <summary>Microphone settings</summary>
           <span id="voice-help-text">Use Chrome and allow the microphone. Your browser may process audio online.</span>
           <button id="offline" type="button" class="quiet" hidden>Enable offline recognition</button>
           <button id="windows-voice" type="button" class="quiet" aria-pressed="false" hidden>Use Windows speech</button>
-        </div>
+        </details>
       </section>
       <section class="panel checklist" aria-labelledby="kit-name">
         <header class="panel-header">
@@ -49,13 +54,23 @@
           <span id="step" class="pill">Checking</span>
         </header>
         <progress id="progress" aria-label="Item types checked"></progress>
+        <section id="next-item" class="next-item" aria-labelledby="next-title">
+          <div class="next-copy">
+            <h3 id="next-title"></h3>
+            <p id="next-detail"></p>
+          </div>
+          <div class="next-actions">
+            <button type="button" id="next-primary" class="quiet"></button>
+            <button type="button" id="next-secondary" class="quiet"></button>
+          </div>
+        </section>
         <div class="table-wrap">
           <table>
             <thead><tr><th scope="col">Item</th><th scope="col">Count</th><th scope="col">Status</th></tr></thead>
             <tbody id="kit-rows"></tbody>
           </table>
         </div>
-        <div id="guidance" class="guidance">Counts show returned / expected. Say “mixer zero” to set a total or “remove one mixer” to subtract one.</div>
+        <p class="guidance">Say “add one mixer” to increase a count, “remove one mixer” to decrease it, or “mixer one” to set the total.</p>
         <div id="review-actions" class="review-actions" hidden>
           <button type="button" id="save" class="primary">Save return</button>
           <button type="button" id="edit" class="quiet">Keep editing</button>

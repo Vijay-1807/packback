@@ -4,7 +4,8 @@ const quantity = `(?:\\d{1,3}|${Object.keys(numbers).join("|")})`;
 const fault = /\b(damag\w*|broke\w*|crack\w*|bent|fray\w*|torn|defective|faulty|doesn.t work|won.t work|not working)\b/i;
 const missing = /\b(missing|lost|can.t find|couldn.t find|still looking)\b/i;
 const negative = /\b(not|never|isn.t|aren.t|weren.t|wasn.t)\b/i;
-const removal = /\b(?:remove[ds]?|subtract(?:ed)?|take out|took out|delete[ds]?|clear(?:ed)?)\b/;
+const commandPattern = /^(?:i\s+)?(add(?:ed)?|include|remove[ds]?|subtract(?:ed)?|take out|took out|delete[ds]?|clear(?:ed)?|set|change)\s+/;
+const bareCountPattern = new RegExp(`^(?:i (?:have|found) |there (?:are|is) |only )?(${quantity})(?: here| back| returned| found| of them| in (?:the|my) (?:case|bag))?(?: now| total)?$`);
 
 export function initialState(kit) {
   return {
@@ -12,6 +13,8 @@ export function initialState(kit) {
     active: null,
     phase: "count",
     report: null,
+    bulkPending: false,
+    previousRows: null,
   };
 }
 
@@ -29,10 +32,35 @@ export function greeting(kit) {
 export function advance(kit, state, input, persist) {
   const original = input.trim();
   const text = original.toLowerCase().replace(/[’‘]/g, "'")
-    .replace(/\bx[ .]+l[ .]+r\b/g, "xlr").replace(/\bh[ .]+d[ .]+m[ .]+i\b/g, "hdmi");
+    .replace(/\bx[ .]+l[ .]+r\b/g, "xlr").replace(/\bh[ .]+d[ .]+m[ .]+i\b/g, "hdmi")
+    .replace(/\b(?:to|too)\s+(?=(?:xlr(?: cables?)?|microphones|mics)\b)/g, "two ")
+    .replace(/^another\s+/, "add one ");
   if (state.phase === "saved") return "This return is saved. Download the report or start a new return.";
   const yes = /^(?:yes(?: please| save(?: it)?)?|confirm(?: return)?|save(?: it| the report| the return)?|looks good|go ahead)[.! ]*$/;
   const no = /^(?:no|no thanks|don.t save|wait|cancel)[.! ]*$/;
+  if (state.bulkPending) {
+    state.bulkPending = false;
+    if (/^(?:yes(?: please)?|all (?:are )?(?:back|returned)|confirm)[.! ]*$/.test(text)) {
+      state.previousRows = state.rows.map(row => ({ ...row }));
+      kit.items.forEach((item, index) => {
+        state.rows[index].count = item.expected;
+        state.rows[index].confirmed = false;
+      });
+      return promptForNext(kit, state, "Set all item counts to the expected quantities. ");
+    }
+    if (no.test(text) || yes.test(text)) return promptForNext(kit, state, "Bulk update cancelled. ");
+  }
+  if (/^(?:(?:add|return|mark|check in)(?: them)? all(?: (?:back|returned|present))?|(?:all|everything) (?:is |are )?(?:back|returned|present))[.! ]*$/.test(text)) {
+    state.bulkPending = true;
+    state.phase = "count";
+    return "This sets every count to the expected quantity. Is the whole kit physically back? Say “yes” or “no.”";
+  }
+  if (/^undo(?: last (?:change|update))?[.! ]*$/.test(text)) {
+    if (!state.previousRows) return promptForNext(kit, state, "There’s no count change to undo. ");
+    state.rows = state.previousRows;
+    state.previousRows = null;
+    return promptForNext(kit, state, "Undid the last change. ");
+  }
   if (state.phase === "review" && yes.test(text)) {
     const timestamp = new Date();
     const report = { version: 1, id: `PB-${timestamp.getTime().toString(36).toUpperCase()}`,
@@ -58,64 +86,106 @@ export function advance(kit, state, input, persist) {
   }
 
   const active = kit.items.find(item => item.id === state.active);
+  const beforeTurn = state.rows.map(row => ({ ...row }));
   if (active && /^keep (?:the )?extra[.! ]*$/.test(text)) {
     const row = state.rows.find(entry => entry.id === active.id);
     if (row.count > active.expected) {
       row.confirmed = true;
+      state.previousRows = beforeTurn;
       return promptForNext(kit, state, "Extra quantity recorded. ");
     }
   }
   const updates = new Set();
-  const clarification = [];
-  let removalMode;
-  // Each clause keeps counts and damage attached to the item that was spoken.
-  for (const clause of text.replace(/\b(?:but|then)\b/g, ".").match(/[^,;.!?]+/g)?.flatMap(
-    sentence => sentence.trim().split(/\s+and\s+/).map((part, index) => ({ part, continued: index > 0 })),
-  ) ?? []) {
-    if (!clause.continued) removalMode = undefined;
-    const edit = applyRemoval(kit, state, clause.part, removalMode, updates);
-    if (edit) {
-      removalMode = edit.action;
-      clarification.push(edit.reply);
-      continue;
-    }
-    const wording = clause.part;
-    const names = kit.items.flatMap(item => Array.from(wording.matchAll(new RegExp(`\\b(?:${item.aliases})\\b`, "gi")),
-      match => ({ item, match }))).sort((a, b) => a.match.index - b.match.index);
-    for (let index = 0; index < names.length; index += 1) {
-      const { item, match } = names[index];
-      const previous = names[index - 1]?.match;
-      const cursor = match.index + match[0].length;
-      const before = wording.slice(previous ? previous.index + previous[0].length : 0, match.index);
-      const after = wording.slice(cursor, names[index + 1]?.match.index ?? wording.length);
-      const afterPattern = index + 1 < names.length ? /^(?::\s*|\s+(?:is|are|to)\s+)/ : /^\s*(?::\s*|(?:is|are|to)\s+)?/;
-      const afterStart = after.match(afterPattern);
-      const prefix = before.match(new RegExp(`\\b(${quantity})\\s+(?:(?:x|of the|damaged|broken|cracked)\\s+)?$`));
-      const suffix = afterStart && after.slice(afterStart[0].length).match(new RegExp(`^(${quantity})\\b`));
-      const row = state.rows.find(entry => entry.id === item.id);
-      const negation = /\b(?:not|didn.t|don.t|never)\b[^,]*$/.test(before) ? "not " : "";
-      const phrase = `${negation}${prefix?.[0] ?? ""}${match[0]}${index + 1 < names.length ? "" : after}`;
-      if (applyEvidence(item, row, phrase, prefix?.[1] ?? suffix?.[1])) updates.add(item.id);
-    }
-    if (!names.length && active && !updates.size) {
-      const row = state.rows.find(entry => entry.id === active.id);
-      const count = wording.trim().match(new RegExp(`^(?:i (?:have|found) |there (?:are|is) |only )?(${quantity})(?: here| back| returned| found| of them| in (?:the|my) (?:case|bag))?(?: now| total)?$`));
-      if (count || /^(?:it.s |they.re |the rest (?:is|are) )?(?:still )?(?:missing|lost|can.t find (?:it|them))[. ]*$/.test(wording.trim())) {
-        if (applyEvidence(active, row, wording, count?.[1])) updates.add(active.id);
+  const clarification = new Set();
+  for (const sentence of text.split(/[;.!?]+/)) {
+    let mode = "count";
+    for (const part of sentence.split(/\s+and\s+|,|\s+(?:but|then)\s+/)) {
+      let wording = part.trim().replace(/^(?:(?:actually|please|can you)\s+)+/, "");
+      if (!wording) continue;
+      // An explicit new command takes precedence over the previous clause.
+      const command = wording.match(commandPattern);
+      if (command) {
+        const verb = command[1];
+        mode = /^(?:add|include)/.test(verb) ? "add" : /^(?:remove|subtract|tak|took)/.test(verb)
+          ? "remove" : /^(?:delete|clear)/.test(verb) ? "clear" : "count";
+        wording = wording.slice(command[0].length);
+      } else if (/\b(?:remov\w*|subtract\w*|take out|took out|clear|delete)\b/.test(wording)) {
+        clarification.add("I couldn’t tell what to remove. Try “remove one mixer” or give the new total.");
+        continue;
+      }
+      const names = kit.items.flatMap(item => Array.from(wording.matchAll(new RegExp(`\\b(?:${item.aliases})\\b`, "gi")),
+        match => ({ item, match }))).sort((a, b) => a.match.index - b.match.index);
+      for (let index = 0; index < names.length; index += 1) {
+        const { item, match } = names[index];
+        const previous = names[index - 1]?.match;
+        const cursor = match.index + match[0].length;
+        const before = wording.slice(previous ? previous.index + previous[0].length : 0, match.index);
+        const after = wording.slice(cursor, names[index + 1]?.match.index ?? wording.length);
+        const afterPattern = index + 1 < names.length ? /^(?::\s*|\s+(?:is|are|to)\s+)/ : /^\s*(?::\s*|(?:is|are|to)\s+)?/;
+        const afterStart = after.match(afterPattern);
+        const prefix = before.match(new RegExp(`\\b(${quantity})\\s+(?:(?:x|of the|damaged|broken|cracked)\\s+)?$`));
+        const suffix = afterStart && after.slice(afterStart[0].length).match(new RegExp(`^(${quantity})\\b`));
+        const row = state.rows.find(entry => entry.id === item.id);
+        const negation = /\b(?:not|didn.t|don.t|never)\b[^,]*$/.test(before) ? "not " : "";
+        const phrase = `${negation}${prefix?.[0] ?? ""}${match[0]}${index + 1 < names.length ? "" : after}`;
+        const number = prefix?.[1] ?? suffix?.[1];
+        if (mode === "count") {
+          if (applyEvidence(item, row, phrase, number)) updates.add(item.id);
+          else clarification.add(`What’s the returned count for ${item.name}?`);
+        } else {
+          if (missing.test(phrase) || negative.test(phrase)) {
+            clarification.add(`Please give me the returned total for ${item.name}.`);
+            continue;
+          }
+          const explicit = Boolean(prefix || suffix);
+          const namedOnly = /^\s*(?:(?:the|our|my)\s+)?$/.test(before) &&
+            (index + 1 < names.length || /^\s*(?:from (?:the )?(?:count|return|checklist))?\s*$/.test(after));
+          if (!explicit && !namedOnly) {
+            clarification.add(mode === "remove" ? "I couldn’t tell what to remove. Try “remove one mixer” or give the new total."
+              : `What quantity should I add for ${item.name}?`);
+            continue;
+          }
+          const result = applyAdjustment(item, row, mode, number);
+          if (result.changed) {
+            if (mode === "add" && fault.test(phrase)) row.note = phrase.trim().slice(0, 180);
+            updates.add(item.id);
+          }
+          if (result.reply) clarification.add(result.reply);
+        }
+      }
+      if (!names.length && active) {
+        const row = state.rows.find(entry => entry.id === active.id);
+        const count = wording.trim().match(bareCountPattern);
+        if (mode !== "count" && count && !part.includes(" of ")) {
+          const result = applyAdjustment(active, row, mode, count[1]);
+          if (result.changed) updates.add(active.id);
+          if (result.reply) clarification.add(result.reply);
+        } else if (mode === "count" && (count || /^(?:it.s |they.re |the rest (?:is|are) )?(?:still )?(?:missing|lost|can.t find (?:it|them))$/.test(wording))) {
+          if (applyEvidence(active, row, wording, count?.[1])) updates.add(active.id);
+        } else {
+          clarification.add("I couldn’t match that part. Try naming the item and quantity.");
+        }
+      } else if (!names.length) {
+        clarification.add("I couldn’t match that part. Try naming the item and quantity.");
       }
     }
   }
-  if (!updates.size && !clarification.length) {
+  if (!updates.size && !clarification.size) {
     return state.phase === "review"
       ? "Say “save” to confirm this return, or tell me which item to change."
       : `I couldn’t match that to a count or condition. Try ${active ? `“${active.expected} ${active.name}”` : "“two microphones and one mixer”"}.`;
+  }
+  if (state.rows.some((row, index) => row.count !== beforeTurn[index].count
+    || row.note !== beforeTurn[index].note || row.confirmed !== beforeTurn[index].confirmed)) {
+    state.previousRows = beforeTurn;
   }
   const receipt = kit.items.filter(item => updates.has(item.id)).map(item => {
     const row = state.rows.find(entry => entry.id === item.id);
     if (row.count === null) return row.note ? `${item.name} issue noted` : `${item.name}, count pending`;
     return `${item.name}, ${row.count} of ${item.expected}${row.note ? ", damaged" : ""}`;
   }).join(". ");
-  return promptForNext(kit, state, `${receipt ? `Updated. ${receipt}. ` : ""}${clarification.length ? clarification.join(" ") + " " : ""}`);
+  const followUp = [...clarification].slice(0, 2).join(" ");
+  return promptForNext(kit, state, `${receipt ? `Updated. ${receipt}. ` : ""}${followUp ? followUp + " " : ""}`);
 }
 
 function applyEvidence(item, row, phrase, number) {
@@ -147,40 +217,25 @@ function applyEvidence(item, row, phrase, number) {
   return Boolean(clearDamage || mark || (returned && item.expected === 1));
 }
 
-function applyRemoval(kit, state, clause, mode, updates) {
-  const trimmed = clause.trim().replace(/^(?:(?:actually|please|can you|i)\s+)+/, "");
-  const command = trimmed.match(/^(remove[ds]?|subtract(?:ed)?|take out|took out|delete[ds]?|clear(?:ed)?)\s+/);
-  const action = command?.[1] ?? mode;
-  if (!action && !removal.test(trimmed)) return null;
-  const args = command ? trimmed.slice(command[0].length) : trimmed;
-  const target = kit.items.map(item => {
-    const pattern = new RegExp(`^(?:(${quantity})\\s+)?(?:the\\s+)?(?:${item.aliases})(?:\\s+from\\s+(?:the\\s+)?(?:count|return|checklist))?$`);
-    return { item, match: args.match(pattern) };
-  }).find(({ match }) => match);
-  if (!action || !target || negative.test(trimmed)) {
-    return { action, reply: "I couldn’t tell what to remove. Try “remove one mixer” or say the new total, like “mixer zero.”" };
-  }
-  const { item, match } = target;
-  const row = state.rows.find(entry => entry.id === item.id);
-  const spoken = match[1];
-  if (/^(?:clear|delete)/.test(action) && !spoken) {
+function applyAdjustment(item, row, mode, spoken) {
+  if (mode === "clear") {
     row.count = null;
     row.confirmed = false;
     row.note = "";
-    updates.add(item.id);
-    return { action, reply: `Cleared the count and condition for ${item.name}. I’ll ask for the count again.` };
+    return { changed: true, reply: `Cleared the count for ${item.name}.` };
   }
   const amount = spoken === undefined ? (item.expected === 1 ? 1 : undefined)
     : numbers[spoken] ?? Number(spoken);
-  if (!amount) return { action, reply: `How many should I remove from ${item.name}? You can give me the new total instead.` };
-  if (row.count === null || amount > row.count) {
-    return { action, reply: `I can’t subtract ${amount} from ${item.name} with ${row.count === null ? "no count yet" : `only ${row.count} recorded`}. Tell me the total returned.` };
+  if (!amount) return { reply: `Give me a quantity for ${item.name}, or say the new total.` };
+  if (mode === "remove" && (row.count === null || amount > row.count)) {
+    return { reply: `I can’t subtract ${amount} from ${item.name} with ${row.count === null ? "no count yet" : `only ${row.count} recorded`}. Tell me the total returned.` };
   }
-  row.count -= amount;
+  const next = (row.count ?? 0) + (mode === "add" ? amount : -amount);
+  if (next > 999) return { reply: `The count for ${item.name} must be 999 or less.` };
+  row.count = next;
   row.confirmed = row.count === 0;
   if (row.count === 0) row.note = "";
-  updates.add(item.id);
-  return { action, reply: `Removed ${amount} from the count for ${item.name}.` };
+  return { changed: true, reply: mode === "remove" ? `Removed ${amount} from the count for ${item.name}.` : "" };
 }
 
 function promptForNext(kit, state, receipt) {
@@ -211,5 +266,5 @@ function promptForNext(kit, state, receipt) {
     return `${receipt}You counted ${row.count} ${name.toLowerCase()}, but expected ${expected}. Say “keep extra” or give me the corrected count.`;
   }
   const gap = expected - row.count;
-  return `${receipt}I’m still expecting ${gap} ${gap === 1 ? singular : name.toLowerCase()}. Say “the rest is missing” to record the shortage, or give me the total you found.`;
+  return `${receipt}I’m still expecting ${gap} ${gap === 1 ? singular : name.toLowerCase()}. Say “the rest is missing” or give me the new total.`;
 }

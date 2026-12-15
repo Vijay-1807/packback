@@ -2,6 +2,8 @@
 
 PackBack is an Option 1 voice agent for student volunteers returning borrowed equipment after an event. A volunteer can name items as they pack, correct a miscount, and hand over a report with shortages and damaged gear.
 
+[Open the Vercel demo](https://packback-ruddy.vercel.app)
+
 ## Run locally
 
 1. Install Node.js if needed. There are no packages to install.
@@ -11,7 +13,7 @@ PackBack is an Option 1 voice agent for student volunteers returning borrowed eq
 
 Voice input uses Chrome’s built-in speech recognition with English (India). It can require an internet connection, and the browser may send audio to its speech service. If you see **Enable offline recognition**, click it to download Chrome’s free on-device language pack once. PackBack automatically uses an installed pack. Voice output uses browser speech synthesis and picks a local English voice when one is available. There are no API keys, subscriptions, sign-ins, or metered cloud accounts.
 
-On Windows with the English (US) desktop speech recognizer installed, the local server also offers **Use Windows speech**. After selecting it, click the microphone to start recording, speak, and click **Finish listening**. The browser sends that short recording to the server on this PC, which transcribes it with Windows speech recognition. This mode works offline and does not retain the audio. Use Chrome speech or typed replies if Windows speech is unavailable.
+On Windows with the English (US) desktop speech recognizer installed, the local server also offers **Use Windows speech** under **Microphone settings**. After selecting it, click the microphone to start recording, speak, and click **Finish listening**. The browser sends that short recording to the server on this PC, which transcribes it with Windows speech recognition. This mode works offline and does not retain the audio. Use Chrome speech or typed replies if Windows speech is unavailable.
 
 The Vercel build runs `npm run build` and publishes the browser files in `dist/`. The hosted app uses browser speech, with the optional Chrome language pack on compatible devices. The Windows speech helper is for the local demo because it needs Windows on the same PC. The brief also accepts a shareable video shorter than five minutes in place of a hosted link.
 
@@ -25,7 +27,7 @@ Use this example for a smoke check. For the submission, ask a student volunteer 
 4. Say “One HDMI cable and one power adapter.”
 5. Confirm with “yes” after listening to the summary. Download the handoff report and open it.
 
-To correct an existing entry, say “mixer zero” to set its total, “remove one mixer” to subtract one, or “clear mixer” to ask for the count again. When a removal is unclear, PackBack keeps the existing count and asks you to rephrase.
+Say “add one mixer” to increase a count, “remove one mixer” to subtract one, or “mixer one” to set the total. You can mix commands in a single turn, for example “remove one mixer and add one power adapter.” Say “undo” to reverse the last change. “Add all” prompts you to confirm the entire kit is physically back before changing any counts. The report still requires a separate confirmation.
 
 Use **New return** for another check-in. The latest saved report is stored in this browser and restored on reload. Download reports you need to keep before replacing them with a new saved return. Drafts and transcripts live only in the open page.
 
@@ -37,13 +39,13 @@ Use **New return** for another check-in. The latest saved report is stored in th
 
 The dialogue uses rules and browser speech services. There is no LLM prompt or model credential. It works best with concrete item names and quantities. PackBack shows what it heard and asks again when it cannot match a count. Check the review before saving, especially in a noisy room or when several items have similar names.
 
-Run `npm test` for dialogue regression checks, including ambiguous removal, short counts, and explicit confirmation.
+Run `npm test` for the dialogue regression checks. To run the browser checks, run `npm ci`, start the local server, and run `npm run test:browser` with Google Chrome installed. They cover speech callbacks and microphone denial, count corrections, quick actions, report saving and download, six viewport widths, and reduced motion. Set `PACKBACK_TEST_URL` to run the same checks against a deployment.
 
 ## Comsync note
 
 **Who it’s for.** Student event volunteers who need to reconcile borrowed gear while they are already using their hands to pack. I based the workflow on equipment desks that check returned kits for missing pieces. [Example checkout procedure](https://www.radford.edu/humanities-behavioral-sciences/school-of-communication/_documents/desktop-procedures.pdf)
 
-**What broke and what changed.** During a manual run, “remove one mixer” was treated as a count of one, and a transcript that included “remove wire mixer” was silently ignored. PackBack now subtracts clear removal requests and asks for a rephrase when the removal is unclear. Chrome’s default speech service also failed to return a transcript from the test microphone, so the local demo supports the built-in Windows offline recognizer. Transcription still depends on the speaker and room noise.
+**What broke and what changed.** In manual runs, “add one” replaced the count, a removal carried over into the next “add” clause, and an unclear phrase produced duplicate corrections. PackBack now applies each clause’s command independently, asks one focused question about an unclear portion, and offers undo. Chrome’s default speech service also failed to return a transcript from the test microphone, so the local demo supports the built-in Windows offline recognizer. Transcription still depends on the speaker and room noise.
 
 **Tester feedback.** Pending a real volunteer trial. Replace this line with what the volunteer said or did, and record a concrete phrase or step that slowed them down.
 
