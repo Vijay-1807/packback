@@ -95,12 +95,16 @@
           <button type="button" id="edit" class="quiet">Keep editing</button>
         </div>
         <section id="report" class="report" aria-labelledby="report-title" hidden>
-          <h3 id="report-title">Handoff ready</h3>
-          <p id="report-detail"></p>
-          <div class="report-actions">
-            <button type="button" id="download" class="primary">Download report <span aria-hidden="true">↓</span></button>
-            <button type="button" id="download-csv" class="quiet">Download CSV</button>
+          <div class="report-heading">
+            <span class="report-check" aria-hidden="true">✓</span>
+            <div><h3 id="report-title">Return report ready</h3><p id="report-detail"></p></div>
           </div>
+          <div class="report-actions">
+            <button type="button" id="download" class="primary">Download PDF <span aria-hidden="true">↓</span></button>
+            <button type="button" id="download-csv" class="quiet">Download CSV</button>
+            <button type="button" id="download-text" class="quiet">Download text</button>
+          </div>
+          <p id="pdf-status" class="export-status" role="status" hidden></p>
         </section>
       </section>
     </div>
@@ -155,6 +159,7 @@
         <button type="button" class="quiet close-button" id="close-reports" aria-label="Close saved reports">×</button>
       </header>
       <div id="report-list" class="dialog-content"></div>
+      <p id="history-pdf-status" class="export-status history-export-status" role="status" hidden></p>
     </div>
   </dialog>
   <script type="module" src="app.mjs"></script>

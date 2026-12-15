@@ -29,9 +29,9 @@ Use this example for a smoke check. For the submission, ask a student volunteer 
 4. Say “One HDMI cable and one power adapter.”
 5. Confirm with “yes” after listening to the summary. Download the handoff report and open it.
 
-Say “add one mixer” to increase a count, “remove one mixer” to subtract one, or “mixer one” to set the total. You can mix commands in a single turn, for example “remove one mixer and add one power adapter.” Say “undo” to reverse the last change. “Add all” prompts you to confirm the entire kit is physically back before changing any counts. The report still requires a separate confirmation.
+Say “add one mixer” or “add two more cables” to increase a count, and “remove one mixer” to subtract one. “Set mixer to one” enters a total. If you report a lower count without saying which you mean, PackBack asks whether to add the quantity or replace the total. “Add remaining cables” fills the gap for that item when a count is already recorded. Say “undo” to reverse the last change. “Add all” prompts you to confirm the entire kit is physically back before changing any counts. The report still requires a separate confirmation.
 
-Use **New return** to reuse the active checklist. After confirming a return, download a text handoff or a CSV for a spreadsheet. **Reports** keeps the latest ten saved returns in this browser, even when you switch or edit a checklist. Checklists and reports belong to the current browser and site. Draft counts and transcripts live only in the open page.
+Use **New return** to reuse the active checklist. After confirming a return, select **Download PDF** for a print-ready handoff with a summary, checklist, and exceptions. Text and CSV are also available. **Reports** keeps the latest ten saved returns in this browser, even when you switch or edit a checklist. Checklists and reports belong to the current browser and site. Draft counts and transcripts live only in the open page.
 
 ## How it works
 
@@ -41,19 +41,19 @@ Use **New return** to reuse the active checklist. After confirming a return, dow
 
 The dialogue uses rules and browser speech services. There is no LLM prompt or model credential. It works best with concrete item names and quantities. PackBack shows what it heard and asks again when it cannot match a count. Check the review before saving, especially in a noisy room or when several items have similar names.
 
-Run `npm test` for dialogue, checklist validation, and report formatting checks. To run the browser suite, run `npm ci`, start the local server, and run `npm run test:browser` with Google Chrome installed. It covers sample and custom check-ins, checklist editing and switching, report downloads and history, six viewport widths, and reduced motion. Set `PACKBACK_TEST_URL` to run the same checks against a deployment.
+Run `npm test` for dialogue, checklist validation, and report formatting checks. To run the browser suite, run `npm ci`, start the local server, and run `npm run test:browser` with Google Chrome installed. It covers sample and custom check-ins, checklist editing and switching, PDF, text and CSV downloads, report history, six viewport widths, and reduced motion. Set `PACKBACK_TEST_URL` to run the same checks against a deployment.
 
 ## Comsync note
 
 **Who it’s for.** Student event volunteers who need to reconcile borrowed gear while they are already using their hands to pack. I based the workflow on equipment desks that check returned kits for missing pieces. [Example checkout procedure](https://www.radford.edu/humanities-behavioral-sciences/school-of-communication/_documents/desktop-procedures.pdf)
 
-**What broke and what changed.** In manual runs, “add one” replaced the count, a removal carried over into the next “add” clause, and an unclear phrase produced duplicate corrections. PackBack now applies each clause’s command independently, asks one focused question about an unclear portion, and offers undo. Chrome’s default speech service also failed to return a transcript from the test microphone, so the local demo supports the built-in Windows offline recognizer. Transcription still depends on the speaker and room noise.
+**What broke and what changed.** In manual runs, “add one” replaced the count, a removal carried into the next “add” clause, and an ambiguous lower count overwrote items already checked. PackBack now applies each clause independently and asks whether a lower number means an addition or a new total. It also accepts phrases such as “add two more gifts” and “add the remaining gifts.” Chrome’s default speech service also failed to return a transcript from the test microphone, so the local demo supports the built-in Windows offline recognizer. Transcription still depends on the speaker and room noise.
 
 **Tester feedback.** Pending a real volunteer trial. Replace this line with what the volunteer said or did, and record a concrete phrase or step that slowed them down.
 
 **One more week.** Measure how often volunteers repeat item names or quantities in a noisy room, then use those results to improve the spoken aliases and clarification prompts.
 
-**Tools used.** Codex, Firecrawl for workflow research, and browser speech recognition and synthesis. Plain HTML, CSS, JavaScript, and Node’s built-in HTTP server.
+**Tools used.** Codex, Firecrawl for workflow research, browser speech recognition and synthesis, and pdfmake for in-browser PDF export. Plain HTML, CSS, JavaScript, and Node’s built-in HTTP server.
 
 ## Submit
 

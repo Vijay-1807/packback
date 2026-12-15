@@ -3,6 +3,7 @@ import { advance, greeting, initialState, rowStatus } from "./agent.mjs";
 import { startLocalRecording } from "./local-voice.mjs";
 import { createChecklist, reportCsv, reportText, speechExample } from "./checklists.mjs";
 import { bindChecklistEditor } from "./checklist-editor.mjs";
+import { downloadPdf } from "./report-pdf.mjs";
 
 const byId = id => document.getElementById(id);
 const workspaceKey = "packback.workspace.v1";
@@ -182,7 +183,8 @@ function render() {
   byId("progress").max = kit.items.length;
   byId("progress").value = complete;
   byId("step").dataset.phase = state.phase;
-  byId("step").textContent = state.bulkPending ? "Confirm kit" : { count: "Checking", review: "Ready to save", saved: "Saved" }[state.phase];
+  byId("step").textContent = state.bulkPending ? "Confirm kit" : state.pendingCount ? "Confirm count"
+    : { count: "Checking", review: "Ready to save", saved: "Saved" }[state.phase];
   byId("undo").disabled = !state.previousRows && !state.bulkPending;
   byId("undo").textContent = state.bulkPending ? "Cancel kit update" : "Undo last change";
   byId("check-all").disabled = state.bulkPending;
@@ -211,6 +213,18 @@ function renderNext() {
     first.dataset.reply = "Yes";
     second.textContent = "Cancel";
     second.dataset.reply = "No";
+    return;
+  }
+  if (state.pendingCount) {
+    const { itemId, quantity } = state.pendingCount;
+    const item = kit.items.find(entry => entry.id === itemId);
+    const row = state.rows.find(entry => entry.id === itemId);
+    byId("next-title").textContent = `Confirm the count for ${item.name}`;
+    byId("next-detail").textContent = `Currently ${row.count} of ${item.expected}. Is ${quantity} an addition or the returned total?`;
+    first.textContent = `Add ${quantity}`;
+    first.dataset.reply = "Add it";
+    second.textContent = `Set total to ${quantity}`;
+    second.dataset.reply = "Set total";
     return;
   }
   if (!state.active && state.rows.every((row, index) =>
@@ -407,7 +421,25 @@ function downloadReport(report, format) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-byId("download").addEventListener("click", () => downloadReport(state.report, "txt"));
+async function exportPdf(report, button, status) {
+  if (!report) return;
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  status.hidden = false;
+  status.textContent = "Preparing PDF…";
+  try {
+    await downloadPdf(report);
+    status.textContent = "PDF download started.";
+  } catch {
+    status.textContent = "PDF couldn’t be generated. Try again or download a different format.";
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+}
+
+byId("download").addEventListener("click", event => exportPdf(state.report, event.currentTarget, byId("pdf-status")));
+byId("download-text").addEventListener("click", () => downloadReport(state.report, "txt"));
 byId("download-csv").addEventListener("click", () => downloadReport(state.report, "csv"));
 
 function confirmDraft(message) {
@@ -423,6 +455,7 @@ function stopConversation() {
 function startReturn() {
   stopConversation();
   state = initialState(kit);
+  byId("pdf-status").hidden = true;
   transcript.replaceChildren();
   appendTurn("agent", greeting(kit));
   renderChecklistPicker();
@@ -481,6 +514,7 @@ const reportsDialog = byId("reports-dialog");
 byId("open-reports").addEventListener("click", () => {
   stopConversation();
   const list = byId("report-list");
+  byId("history-pdf-status").hidden = true;
   list.replaceChildren();
   if (!reports.length) {
     const empty = document.createElement("p");
@@ -500,13 +534,16 @@ byId("open-reports").addEventListener("click", () => {
     copy.append(title, detail);
     const actions = document.createElement("div");
     actions.className = "report-actions";
-    for (const format of ["txt", "csv"]) {
+    for (const format of ["pdf", "csv", "txt"]) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "quiet";
+      button.className = format === "pdf" ? "primary" : "quiet";
       button.textContent = format.toUpperCase();
       button.setAttribute("aria-label", `Download ${report.kit} ${report.id} as ${format.toUpperCase()}`);
-      button.addEventListener("click", () => downloadReport(report, format));
+      button.addEventListener("click", () => {
+        if (format === "pdf") void exportPdf(report, button, byId("history-pdf-status"));
+        else downloadReport(report, format);
+      });
       actions.append(button);
     }
     entry.append(copy, actions);

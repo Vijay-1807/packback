@@ -118,6 +118,12 @@ td:last-child { font-size: .8rem; }
 .report { margin: 0 22px 21px; padding: 14px; border: 1px solid #c7d6bd; border-radius: 12px; background: #eaf2e4; animation: arrive 220ms ease-out both; }
 .report p { font-size: .83rem; line-height: 1.45; color: var(--muted); margin: 4px 0 12px; }
 .report-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.report-heading { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 10px; min-width: 0; }
+.report-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.report-heading p { margin-bottom: 0; }
+.report-check { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 10px; color: #244f36; background: #d7e9d0; font-size: 1.14rem; font-weight: 800; animation: report-check 260ms ease-out both; }
+.export-status { color: var(--muted); font-size: .79rem; margin-top: 7px; }
+.history-export-status { padding: 0 22px 14px; }
 .dialog { padding: 0; border: 1px solid #bdcbbd; border-radius: 20px; width: min(640px, calc(100% - 26px)); max-height: 90dvh; overflow: hidden; background: var(--paper); color: inherit; box-shadow: 0 16px 65px #152c2360; }
 .dialog[open] { animation: arrive 200ms ease-out both; }
 .dialog::backdrop { background: #162b23aa; }
@@ -149,6 +155,7 @@ td:last-child { font-size: .8rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes listen { from { transform: scaleY(.65); } to { transform: scaleY(1.3); } }
+@keyframes report-check { from { opacity: 0; transform: scale(.83); } to { opacity: 1; transform: scale(1); } }
 @media (max-width: 780px) {
   .top-inner, main { width: calc(100% - 28px); }
   .workspace { grid-template-columns: minmax(0, 1fr); }

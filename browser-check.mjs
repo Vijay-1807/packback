@@ -75,7 +75,7 @@ try {
   await page.getByRole("button", { name: "Review return" }).click();
   await page.getByRole("button", { name: "Save return" }).click();
   const downloadEvent = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download report" }).click();
+  await page.getByRole("button", { name: "Download text" }).click();
   const download = await downloadEvent;
   const content = await readFile(await download.path(), "utf8");
   assert.match(content, /Microphones: 2 \/ 2.*Returned/);
@@ -131,8 +131,24 @@ try {
   assert.equal(await page.locator("#metric-quantity").innerText(), "0 / 4");
   await type("Two stands and one camera bag");
   await count("Tripod", "2 / 3");
+  await type("One tripod");
+  assert.equal(await page.locator("#step").innerText(), "Confirm count");
+  await page.getByRole("button", { name: "Add 1", exact: true }).click();
+  await count("Tripod", "3 / 3");
+  await page.getByRole("button", { name: "Undo last change" }).click();
+  await type("One tripod");
+  await page.getByRole("button", { name: "Set total to 1", exact: true }).click();
+  await count("Tripod", "1 / 3");
+  await page.getByRole("button", { name: "Undo last change" }).click();
+  await count("Tripod", "2 / 3");
   await page.getByRole("button", { name: "Confirm shortage" }).click();
   await page.getByRole("button", { name: "Save return" }).click();
+  const pdfEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download PDF", exact: false }).click();
+  const pdf = await pdfEvent;
+  assert.match(pdf.suggestedFilename(), /^PB-.*\.pdf$/);
+  assert.match((await readFile(await pdf.path())).subarray(0, 8).toString(), /^%PDF-1\./);
+  if (process.env.PACKBACK_TEST_PDF) await pdf.saveAs(process.env.PACKBACK_TEST_PDF);
   const csvEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download CSV", exact: true }).click();
   const csv = await readFile(await (await csvEvent).path(), "utf8");
@@ -144,6 +160,9 @@ try {
   const history = page.getByRole("dialog", { name: "Saved reports" });
   assert.match(await history.innerText(), /Camera checkout/);
   assert.match(await history.innerText(), /Event AV kit/);
+  const historyDownload = page.waitForEvent("download");
+  await history.getByRole("button", { name: /Download Camera checkout.*as PDF/ }).click();
+  assert.equal((await historyDownload).suggestedFilename(), pdf.suggestedFilename());
   await history.getByRole("button", { name: "Close saved reports" }).click();
   await page.getByRole("button", { name: "Edit checklist" }).click();
   const editor = page.getByRole("dialog", { name: "Edit checklist" });
@@ -156,7 +175,7 @@ try {
   await page.getByLabel("Active checklist").selectOption({ label: "Camera checkout" });
   await count("Tripod", "— / 4");
   assert.deepEqual(errors, []);
-  console.log("Chrome passed the sample and custom check-ins, microphone states, form validation, checklist switching, editing, report history, TXT and CSV downloads, reload, six viewport widths, and reduced motion.");
+  console.log("Chrome passed the sample and custom check-ins, microphone states, form validation, checklist switching, editing, report history, PDF, TXT and CSV downloads, reload, six viewport widths, and reduced motion.");
 } finally {
   await browser.close();
 }

@@ -12,6 +12,9 @@ const files = new Map([
   ["/kit.mjs", ["kit.mjs", "text/javascript"]],
   ["/checklists.mjs", ["checklists.mjs", "text/javascript"]],
   ["/checklist-editor.mjs", ["checklist-editor.mjs", "text/javascript"]],
+  ["/report-pdf.mjs", ["report-pdf.mjs", "text/javascript"]],
+  ["/pdfmake.min.js", ["node_modules/pdfmake/build/pdfmake.min.js", "text/javascript"]],
+  ["/vfs_fonts.js", ["node_modules/pdfmake/build/vfs_fonts.js", "text/javascript"]],
   ["/local-voice.mjs", ["local-voice.mjs", "text/javascript"]],
 ]);
 const port = Number(process.env.PACKBACK_PORT || 4173);
